@@ -1,0 +1,64 @@
+package idkidkidk.baseballscore;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
+public class BaseballApi {
+    private static final HttpClient client = HttpClient.newBuilder().build();
+    public static int GetWinningPercent(CommandContext<CommandSourceStack> context) {
+        String teamName = StringArgumentType.getString(context,"team_name");
+        double winningPercent = -1.0;
+        HttpRequest request =HttpRequest
+                .newBuilder().
+                uri(URI.create("https://statsapi.mlb.com/api/v1/schedule?sportId=1"))
+                .header("Accept","application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response;
+        try {
+             response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode root;
+        try {
+            root = mapper.readTree(response.body());
+        } catch (Exception e) {
+            throw  new RuntimeException(e);
+        }
+        var games = root.path("dates").path(0).path("games");
+        for(JsonNode node: games) {
+            var homeTeam = node.path("teams").path("home").path("team").path("name").asText();
+            var awayTeam = node.path("teams").path("away").path("team").path("name").asText();
+            if(teamName.equals(homeTeam) || teamName.equals(awayTeam)) {
+                var winngPct = node.path("teams").path("home").path("leagueRecord").path("pct").asDouble();
+                context.getSource().sendSuccess(()-> Component.literal(teamName + "winning percent is %d".formatted(winngPct)), false);
+                break;
+
+            }
+        }
+
+        context.getSource().sendFailure(Component.literal("Could not find that teams winning percent, maybe check your spelling?"));
+
+        return -1;
+    }
+
+    public static HttpClient getClient() {
+        return client;
+    }
+
+
+}
